@@ -54,7 +54,11 @@ const SEED = {
     { id: "s1", title: "日本旅游（例大祭出摊）", category: "life", start: "2025-05-03", end: "2025-05-13", note: "东京 · 富士宫 · 静冈 · 关西，11天" },
     { id: "s2", title: "琪露诺苹果发售", category: "club", start: "2025-01-21", end: "2025-01-21", note: "早期爆款" },
   ],
-  logs: {},
+  logs: {
+    "2025-01-20": [{ id: "l1", text: "琪露诺苹果终检 + 拍主图" }],
+    "2025-01-21": [{ id: "l2", text: "琪露诺苹果上架开卖" }, { id: "l3", text: "客服答疑、首批打包发货" }],
+    "2025-05-05": [{ id: "l4", text: "例大祭出摊 Day1，补货两轮" }],
+  },
 };
 
 async function loadData() {
@@ -116,23 +120,29 @@ const CSS = `
 .cal-head span.we{color:var(--life);}
 .week{position:relative; border-bottom:1px solid var(--line-soft);}
 .week:last-child{border-bottom:none;}
-.daynums{display:grid; grid-template-columns:repeat(7,1fr);}
-.daynum{position:relative; padding:9px 9px 2px; min-height:56px; text-align:right; border-left:1px solid var(--line-soft); cursor:pointer; user-select:none;}
-.daynum:first-child{border-left:none;}
-.daynum:hover{background:var(--line-soft);}
-.daynum.out .n{color:#B7C4C2;}
-.daynum.sel{background:var(--today-soft);}
-.daynum .n{font-size:14px; font-weight:600;}
-.daynum.today .n{background:var(--today); color:#fff; border-radius:50%; padding:1px 6px; display:inline-block; min-width:23px; text-align:center;}
-.logdot{position:absolute; left:9px; top:11px; display:flex; align-items:center; gap:3px; font-size:10px; color:var(--life); font-weight:700;}
-.logdot i{width:6px; height:6px; border-radius:50%; background:var(--life); display:inline-block;}
-.lanes{position:relative; padding:1px 4px 6px;}
-.evbar{position:absolute; height:20px; border-radius:6px; font-size:11.5px; font-weight:600; line-height:20px; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; color:#fff;}
+.daygrid{display:grid; grid-template-columns:repeat(7,1fr);}
+.daycell{position:relative; border-left:1px solid var(--line-soft); padding:0 0 7px; min-height:66px; cursor:pointer; user-select:none;}
+.daycell:first-child{border-left:none;}
+.daycell:hover{background:var(--line-soft);}
+.daycell.out .dn{color:#B7C4C2;}
+.daycell.sel{background:var(--today-soft);}
+.dhead{height:28px; padding:7px 9px 0; text-align:right;}
+.dn{font-size:14px; font-weight:600;}
+.daycell.today .dn{background:var(--today); color:#fff; border-radius:50%; padding:1px 6px; display:inline-block; min-width:23px; line-height:18px; text-align:center;}
+.dlogs{padding:0 4px;}
+.dlog{display:block; font-size:11px; line-height:1.3; color:#7C4A33; background:var(--life-soft);
+  border-left:2px solid var(--life); border-radius:3px; padding:2px 6px; margin-top:3px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.dlog-more{font-size:10.5px; font-weight:700; color:var(--life); padding:3px 4px 0;}
+
+/* 事件横跨条叠加层（盖在日期下方的占位区，可点击，其余区域点击穿透） */
+.laneover{position:absolute; left:0; right:0; pointer-events:none;}
+.evbar{position:absolute; height:20px; border-radius:6px; font-size:11.5px; font-weight:600; line-height:20px; padding:0 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; color:#fff; pointer-events:auto;}
 .evbar:hover{filter:brightness(1.07);}
 .evbar.club{background:var(--club);} .evbar.life{background:var(--life);}
 .evbar.cl{border-top-left-radius:0; border-bottom-left-radius:0;}
 .evbar.cr{border-top-right-radius:0; border-bottom-right-radius:0;}
-.evmore{position:absolute; right:4px; height:18px; line-height:18px; padding:0 8px; border-radius:5px; font-size:11px; font-weight:700; color:var(--muted); background:var(--line-soft); cursor:pointer;}
+.evmore{position:absolute; right:4px; height:18px; line-height:18px; padding:0 8px; border-radius:5px; font-size:11px; font-weight:700; color:var(--muted); background:var(--line-soft); cursor:pointer; pointer-events:auto;}
 .evmore:hover{background:#d6e0df; color:var(--ink);}
 
 /* 侧栏 */
@@ -363,31 +373,39 @@ function TideCalendar() {
                 <div className="cal-head">{WEEKDAYS.map((w, i) => (<span key={w} className={i >= 5 ? "we" : ""}>{w}</span>))}</div>
                 {weeks.map((cells, wi) => {
                   const { visible, hidden, rows } = barsForWeek(cells);
+                  const EVT = 22, HEAD = 28, LOG_MAX = 3;
+                  const devH = rows * EVT;
                   return (
                     <div className="week" key={wi}>
-                      <div className="daynums">
+                      <div className="daygrid">
                         {cells.map((c) => {
-                          const logs = data.logs[c.key];
+                          const logs = data.logs[c.key] || [];
+                          const shown = logs.slice(0, LOG_MAX);
+                          const extra = logs.length - shown.length;
                           return (
                             <div key={c.key}
-                              className={["daynum", c.inMonth ? "" : "out", c.isToday ? "today" : "", c.key === selected ? "sel" : ""].join(" ")}
+                              className={["daycell", c.inMonth ? "" : "out", c.isToday ? "today" : "", c.key === selected ? "sel" : ""].join(" ")}
                               onClick={() => setSelected(c.key)}>
-                              {logs && logs.length > 0 && (<span className="logdot"><i />{logs.length}</span>)}
-                              <span className="n">{c.date.getDate()}</span>
+                              <div className="dhead"><span className="dn">{c.date.getDate()}</span></div>
+                              <div className="devspace" style={{ height: devH }} />
+                              <div className="dlogs">
+                                {shown.map((l) => (<span className="dlog" key={l.id} title={l.text}>{l.text}</span>))}
+                                {extra > 0 && <div className="dlog-more">＋{extra} 笔</div>}
+                              </div>
                             </div>
                           );
                         })}
                       </div>
-                      <div className="lanes" style={{ minHeight: rows ? rows * 24 + 4 : 8 }}>
+                      <div className="laneover" style={{ top: HEAD, height: devH }}>
                         {visible.map((s, i) => (
                           <div key={i}
                             className={["evbar", s.ev.category, s.cl ? "cl" : "", s.cr ? "cr" : ""].join(" ")}
-                            style={{ left: `${(s.sc / 7) * 100}%`, width: `calc(${((s.ec - s.sc + 1) / 7) * 100}% - 5px)`, top: s.lane * 24 }}
+                            style={{ left: `${(s.sc / 7) * 100}%`, width: `calc(${((s.ec - s.sc + 1) / 7) * 100}% - 5px)`, top: s.lane * EVT }}
                             onClick={(e) => { e.stopPropagation(); setModal({ mode: "edit", event: { ...s.ev } }); }}
                             title={s.ev.title}>{s.ev.title}</div>
                         ))}
                         {hidden > 0 && (
-                          <div className="evmore" style={{ top: MAX_LANES * 24 }} onClick={() => setView("timeline")}>＋{hidden} 个</div>
+                          <div className="evmore" style={{ top: MAX_LANES * EVT }} onClick={(e) => { e.stopPropagation(); setView("timeline"); }}>＋{hidden} 个</div>
                         )}
                       </div>
                     </div>
